@@ -197,7 +197,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
     if (_busy) return;
     final pause = !_slideshowPaused;
     if (pause) {
-      final current = ref.read(transactionsProvider).valueOrNull;
+      final current = ref.read(transactionsProvider).value;
       _pausedSnapshot = current?.take(12).toList(growable: false);
       _slideshowTimer?.cancel();
     } else {

@@ -161,23 +161,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
               children: [
-                Container(
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: Material(
                     color: AppColors.surface,
-                    border: Border.all(color: _line),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: SwitchListTile(
-                    value: _focusMode,
-                    onChanged: _saving ? null : _setFocusMode,
-                    activeTrackColor: _primaryBlue,
-                    title: const Text(
-                      'Focus mode',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    shape: RoundedRectangleBorder(
+                      side: const BorderSide(color: _line),
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                    subtitle: const Text(
-                      'Show the live transaction and session total with less detail.',
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      value: _focusMode,
+                      onChanged: _saving ? null : _setFocusMode,
+                      activeTrackColor: _primaryBlue,
+                      title: const Text(
+                        'Focus mode',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text(
+                        'Show the live transaction and session total with less detail.',
+                      ),
                     ),
                   ),
                 ),

@@ -189,8 +189,8 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final enabledIds = ref.watch(enabledProviderIdsProvider).valueOrNull;
-    final enabledDirections = ref.watch(enabledDirectionsProvider).valueOrNull;
+    final enabledIds = ref.watch(enabledProviderIdsProvider).value;
+    final enabledDirections = ref.watch(enabledDirectionsProvider).value;
     final enabledCount = enabledIds?.length ?? 0;
     final directionNames = (enabledDirections ?? const <String>{'incoming'})
         .map((direction) => direction == 'incoming' ? 'incoming' : 'outgoing')
