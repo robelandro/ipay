@@ -115,7 +115,9 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
 
   void _scheduleBatteryBannerAutoHide() {
     _batteryBannerTimer?.cancel();
-    if (!_listening || !_batteryOptimizationIgnored || _batteryBannerDismissed) {
+    if (!_listening ||
+        !_batteryOptimizationIgnored ||
+        _batteryBannerDismissed) {
       return;
     }
     _batteryBannerTimer = Timer(const Duration(seconds: 5), () {

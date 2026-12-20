@@ -81,43 +81,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings renders per-provider direction table with bulk actions', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [smsBridgeProvider.overrideWithValue(_FakeSmsBridge())],
-        child: const MaterialApp(home: SettingsScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'settings renders per-provider direction table with bulk actions',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [smsBridgeProvider.overrideWithValue(_FakeSmsBridge())],
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Enable all'), findsOneWidget);
-    expect(find.text('Disable all'), findsOneWidget);
-    expect(find.text('In'), findsOneWidget);
-    expect(find.text('Out'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('telebirr'),
-      280,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('telebirr'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('M-PESA'),
-      280,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('M-PESA'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Bank of Abyssinia'),
-      280,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Bank of Abyssinia'), findsOneWidget);
-    expect(find.byKey(const ValueKey('incoming_cbe')), findsOneWidget);
-    expect(find.byKey(const ValueKey('outgoing_cbe')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Enable all'), findsOneWidget);
+      expect(find.text('Disable all'), findsOneWidget);
+      expect(find.text('In'), findsOneWidget);
+      expect(find.text('Out'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('telebirr'),
+        280,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('telebirr'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('M-PESA'),
+        280,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('M-PESA'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bank of Abyssinia'),
+        280,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Bank of Abyssinia'), findsOneWidget);
+      expect(find.byKey(const ValueKey('incoming_cbe')), findsOneWidget);
+      expect(find.byKey(const ValueKey('outgoing_cbe')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('focus mode shows session received amount and payment count', (
     tester,
@@ -155,9 +156,7 @@ void main() {
           transactionRepositoryProvider.overrideWithValue(
             _FakeRepository(hasSession: true),
           ),
-          transactionsProvider.overrideWith(
-            (ref) => Stream.value([tx1, tx2]),
-          ),
+          transactionsProvider.overrideWith((ref) => Stream.value([tx1, tx2])),
           dailySummaryProvider.overrideWith(
             (ref, startMillis) =>
                 Stream.value(const DailySummary(totalMinor: 99000, count: 9)),
