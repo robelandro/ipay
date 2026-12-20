@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem without including private SMS data.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include raw SMS, OTPs, phone numbers, account identifiers, transaction references, or screenshots containing personal data.
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Huawei model, Android version
+    validations:
+      required: true
+  - type: input
+    id: flutter
+    attributes:
+      label: Flutter version
+      placeholder: flutter --version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

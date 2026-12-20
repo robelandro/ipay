@@ -1,0 +1,115 @@
+{
+  "source": "Redacted templates verified against the owner's Android inbox (raw export kept locally in gitignored tmp/)",
+  "privacy": "Names, phone numbers, balances, account numbers, transaction references, URLs, and exact timestamps have been replaced with placeholders.",
+  "note": "Only unambiguous, completed transfers with an explicit ETB/Birr/Br./ብር amount are parsed. OTPs, PIN errors, ATM voucher codes, request-to-pay notices, failed transfers, and promotional SMS are ignored.",
+  "samples": [
+    {
+      "provider": "CBE",
+      "senders": ["CBE"],
+      "direction": "incoming",
+      "shape": "Dear <NAME> your Account <ACCOUNT> has been credited with ETB <AMOUNT>. Your Current Balance is ETB <BALANCE> ..."
+    },
+    {
+      "provider": "CBE",
+      "senders": ["CBE"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME> your Account <ACCOUNT> has been debited with ETB<AMOUNT> ..."
+    },
+    {
+      "provider": "CBE Birr",
+      "senders": ["CBEBirr"],
+      "direction": "incoming",
+      "shape": "Dear <NAME>, your CBE Birr account has been credited with <AMOUNT>Br. on <DATE>, Txn ID <REF> ..."
+    },
+    {
+      "provider": "CBE Birr",
+      "senders": ["CBEBirr"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME>, you have withdrawn <AMOUNT>Br. from CBE ATM on <DATE>, Txn ID <REF> ..."
+    },
+    {
+      "provider": "Awash Bank",
+      "senders": ["Awash Bank"],
+      "direction": "incoming",
+      "shape": "Dear Customer, your Account <ACCOUNT> has been Credited with ETB <AMOUNT> on <DATE> ..."
+    },
+    {
+      "provider": "Awash Bank",
+      "senders": ["Awash Bank"],
+      "direction": "outgoing",
+      "shape": "Dear Customer, You have transferred to other bank ETB <AMOUNT> To <ACCOUNT> ..."
+    },
+    {
+      "provider": "Awash Bank",
+      "senders": ["Awash Bank"],
+      "direction": "outgoing",
+      "shape": "Dear Customer, Your payment of <AMOUNT> ETB to <RECIPIENT> ... has been successful."
+    },
+    {
+      "provider": "Awash Bank",
+      "senders": ["Awash Bank"],
+      "direction": "outgoing",
+      "shape": "Dear Customer, You have sent ETB <AMOUNT> To <ACCOUNT> by Transaction ID: <REF> ..."
+    },
+    {
+      "provider": "ZamZam Bank",
+      "senders": ["ZamZam Bank"],
+      "direction": "incoming",
+      "shape": "Dear <NAME>, your account <ACCOUNT> has been credited with ETB <AMOUNT> ..."
+    },
+    {
+      "provider": "ZamZam Bank",
+      "senders": ["ZamZam Bank"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME>, your account <ACCOUNT> has been [successfully] debited with ETB <AMOUNT> ..."
+    },
+    {
+      "provider": "ZamZam Bank",
+      "senders": ["ZamZam Bank"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME> ETB <AMOUNT> is debited from your <ACCOUNT> ..."
+    },
+    {
+      "provider": "telebirr",
+      "senders": ["127", "telebirr"],
+      "direction": "incoming",
+      "shape": "Dear <NAME>, You have received ETB <AMOUNT> by transaction number <REF> ..."
+    },
+    {
+      "provider": "telebirr",
+      "senders": ["127", "telebirr"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME> You have transferred ETB <AMOUNT> ... | The request to withdraw ETB <AMOUNT> ... is successfully completed."
+    },
+    {
+      "provider": "telebirr",
+      "senders": ["127", "telebirr"],
+      "direction": "outgoing",
+      "shape": "ውድ <NAME> ወደ <RECIPIENT>(<PHONE>) <AMOUNT> ብር በ <DATE> ልከዋል።"
+    },
+    {
+      "provider": "telebirr",
+      "senders": ["127", "telebirr"],
+      "direction": "outgoing",
+      "shape": "ውድ <NAME> ከቴሌ ብር አካውንትዎ <ACCOUNT> ለ <BANK> ... <AMOUNT> ብር ... አስተላልፈዋል፡፡"
+    },
+    {
+      "provider": "M-PESA",
+      "senders": ["MPESA", "M-PESA", "MPESA Info", "M-PESA Info", "Mpesa Info", "Safaricom", "SAFARICOM"],
+      "direction": "incoming",
+      "shape": "Dear <NAME>, you have received <AMOUNT> Birr from <SENDER> ... | ውድ <NAME>፣ <AMOUNT> ብር ... ተቀብለዋል።"
+    },
+    {
+      "provider": "M-PESA",
+      "senders": ["MPESA", "M-PESA", "MPESA Info", "M-PESA Info", "Mpesa Info", "Safaricom", "SAFARICOM"],
+      "direction": "outgoing",
+      "shape": "Dear <NAME>, you have sent/successfully paid <AMOUNT> Birr ... | Dear <NAME>, you have bought ... of <AMOUNT> Birr ... | ውድ <NAME>፣ <AMOUNT> ብር ... አስተላልፈዋል።"
+    },
+    {
+      "provider": "Bank of Abyssinia",
+      "senders": ["BOA", "Bank of Abyssinia", "Abyssinia Bank", "Abissiniya Bank"],
+      "direction": "varies; requires an explicit direction cue and ETB/Birr/Br./ብር amount",
+      "shape": "No transaction alerts observed in the sampled inbox (only OTP, Fayda, and promo notices)."
+    }
+  ]
+}
