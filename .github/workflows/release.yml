@@ -37,16 +37,21 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build optimized split release APKs
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info
 
       - name: Prepare release artifacts
         run: |
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME:-manual}"
-          APK_NAME="ipay-live-${VERSION}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/${APK_NAME}"
-          sha256sum "dist/${APK_NAME}" > "dist/${APK_NAME}.sha256"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            SRC="build/app/outputs/flutter-apk/app-${abi}-release.apk"
+            if [ -f "${SRC}" ]; then
+              DEST="dist/ipay-live-${VERSION}-${abi}.apk"
+              cp "${SRC}" "${DEST}"
+              sha256sum "${DEST}" > "${DEST}.sha256"
+            fi
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

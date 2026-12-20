@@ -69,7 +69,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/ipay_icon.png
-    - assets/branding/ipay_foreground.png
   fonts:
     - family: Atkinson Hyperlegible
       fonts:
