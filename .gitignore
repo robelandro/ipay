@@ -53,3 +53,12 @@ app.*.map.json
 /android/app/release
 
 tmp/
+
+# App signing secrets (never commit keystores or real passwords)
+app-sign/*.jks
+app-sign/*.keystore
+app-sign/*.p12
+app-sign/*.base64.txt
+app-sign/*.b64
+app-sign/key.properties
+android/key.properties

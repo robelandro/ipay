@@ -37,6 +37,27 @@ jobs:
           flutter analyze
           flutter test
 
+      - name: Configure release signing (optional)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ANDROID_KEY_ALIAS}" ] && [ -n "${ANDROID_KEY_PASSWORD}" ]; then
+            mkdir -p app-sign
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > app-sign/ipay-release.jks
+            cat <<EOF > app-sign/key.properties
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=ipay-release.jks
+          EOF
+            echo "Release keystore configured."
+          else
+            echo "Release signing secrets not set; falling back to debug signing."
+          fi
+
       - name: Build optimized split release APKs
         run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info
 
