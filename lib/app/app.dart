@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/l10n/app_localizations.dart';
 import '../core/theme/app_colors.dart';
 import '../features/live_display/presentation/live_display_screen.dart';
 import '../features/splash/presentation/animated_splash_screen.dart';
+import 'providers.dart';
 
-class IpayApp extends StatefulWidget {
+class IpayApp extends ConsumerStatefulWidget {
   const IpayApp({super.key});
 
   @override
-  State<IpayApp> createState() => _IpayAppState();
+  ConsumerState<IpayApp> createState() => _IpayAppState();
 }
 
-class _IpayAppState extends State<IpayApp> {
+class _IpayAppState extends ConsumerState<IpayApp> {
   bool _showSplash = true;
 
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(appLocaleProvider);
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primaryBlue,
       brightness: Brightness.light,
@@ -25,6 +30,15 @@ class _IpayAppState extends State<IpayApp> {
     return MaterialApp(
       title: 'iPay Live',
       debugShowCheckedModeBanner: false,
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      onGenerateTitle: (context) => context.l10n.appTitle,
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: colorScheme.copyWith(

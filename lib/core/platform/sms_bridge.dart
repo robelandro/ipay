@@ -59,6 +59,33 @@ class SmsBridge {
     return _methods.invokeMethod<void>('setSlideshowPaused', paused);
   }
 
+  Future<bool> isPaymentSoundEnabled() async {
+    return await _methods.invokeMethod<bool>('isPaymentSoundEnabled') ?? false;
+  }
+
+  Future<void> setPaymentSoundEnabled(bool enabled) {
+    return _methods.invokeMethod<void>('setPaymentSoundEnabled', enabled);
+  }
+
+  Future<void> playPaymentSound() {
+    return _methods.invokeMethod<void>('playPaymentSound');
+  }
+
+  Future<void> speakPayment(String text, {String languageCode = 'en'}) {
+    return _methods.invokeMethod<void>('speakPayment', {
+      'text': text,
+      'language': languageCode,
+    });
+  }
+
+  Future<String> getAppLanguage() async {
+    return await _methods.invokeMethod<String>('getAppLanguage') ?? 'en';
+  }
+
+  Future<void> setAppLanguage(String languageCode) {
+    return _methods.invokeMethod<void>('setAppLanguage', languageCode);
+  }
+
   Future<bool> isBatteryOptimizationIgnored() async {
     return await _methods.invokeMethod<bool>('isBatteryOptimizationIgnored') ??
         false;

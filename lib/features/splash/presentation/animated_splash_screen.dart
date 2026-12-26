@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 
 class AnimatedSplashScreen extends StatefulWidget {
@@ -72,9 +73,9 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                   ),
                 ),
                 const SizedBox(height: 23),
-                const Text(
-                  'iPay Live',
-                  style: TextStyle(
+                Text(
+                  context.l10n.appTitle,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 32,
                     fontWeight: FontWeight.w700,
@@ -82,9 +83,9 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
-                  'PAYMENTS AT A GLANCE',
-                  style: TextStyle(
+                Text(
+                  context.l10n.splashTagline,
+                  style: const TextStyle(
                     color: AppColors.paleGold,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -112,9 +113,9 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                   ),
                 ),
                 const SizedBox(height: 54),
-                const Text(
-                  'A clearer view for every customer',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                Text(
+                  context.l10n.splashSubtitle,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
                 ),
               ],
             ),

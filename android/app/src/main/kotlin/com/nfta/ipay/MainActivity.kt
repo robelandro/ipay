@@ -3,12 +3,17 @@ package com.nfta.ipay
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.telephony.SubscriptionManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -17,11 +22,15 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var permissionRequestCode: Int? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: Pair<String, String>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -107,6 +116,37 @@ class MainActivity : FlutterActivity() {
                     "setSlideshowPaused" -> {
                         val paused = call.arguments as? Boolean ?: false
                         preferences().edit().putBoolean(SLIDESHOW_PAUSED_KEY, paused).apply()
+                        result.success(null)
+                    }
+                    "isPaymentSoundEnabled" -> result.success(
+                        preferences().getBoolean(PAYMENT_SOUND_ENABLED_KEY, false),
+                    )
+                    "setPaymentSoundEnabled" -> {
+                        val enabled = call.arguments as? Boolean ?: false
+                        preferences().edit().putBoolean(PAYMENT_SOUND_ENABLED_KEY, enabled).apply()
+                        result.success(null)
+                    }
+                    "playPaymentSound" -> {
+                        playPaymentSound()
+                        result.success(null)
+                    }
+                    "speakPayment" -> {
+                        val args = call.arguments as? Map<*, *>
+                        val text = (args?.get("text") as? String).orEmpty().trim()
+                        val language = (args?.get("language") as? String)?.lowercase() ?: "en"
+                        if (text.isNotEmpty()) {
+                            speakPayment(text, language)
+                        }
+                        result.success(null)
+                    }
+                    "getAppLanguage" -> {
+                        val lang = preferences().getString(APP_LANGUAGE_KEY, "en") ?: "en"
+                        result.success(if (lang in SUPPORTED_LANGUAGES) lang else "en")
+                    }
+                    "setAppLanguage" -> {
+                        val lang = (call.arguments as? String)?.lowercase().orEmpty()
+                        val safe = if (lang in SUPPORTED_LANGUAGES) lang else "en"
+                        preferences().edit().putString(APP_LANGUAGE_KEY, safe).apply()
                         result.success(null)
                     }
                     "isBatteryOptimizationIgnored" -> result.success(
@@ -351,6 +391,91 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+        super.onDestroy()
+    }
+
+    private fun ensureTtsInitialized(onReady: (() -> Unit)? = null) {
+        if (tts != null) {
+            if (ttsReady) onReady?.invoke()
+            return
+        }
+        tts = TextToSpeech(applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                val queued = pendingSpeech
+                pendingSpeech = null
+                if (queued != null) {
+                    speakNow(queued.first, queued.second)
+                }
+                onReady?.invoke()
+            } else {
+                pendingSpeech = null
+                playPaymentSound()
+            }
+        }
+    }
+
+    private fun speakPayment(text: String, languageCode: String) {
+        if (tts == null || !ttsReady) {
+            pendingSpeech = text to languageCode
+            ensureTtsInitialized()
+            return
+        }
+        speakNow(text, languageCode)
+    }
+
+    private fun speakNow(text: String, languageCode: String) {
+        val engine = tts ?: return
+        val preferredLocale = if (languageCode == "am") Locale("am", "ET") else Locale.US
+        var langResult = engine.setLanguage(preferredLocale)
+        if (langResult == TextToSpeech.LANG_MISSING_DATA ||
+            langResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            langResult = engine.setLanguage(Locale.US)
+        }
+        if (langResult == TextToSpeech.LANG_MISSING_DATA ||
+            langResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            playPaymentSound()
+            return
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ipay-payment-${System.currentTimeMillis()}")
+    }
+
+    private fun playPaymentSound() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            if (uri != null) {
+                val ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                if (ringtone != null) {
+                    ringtone.play()
+                    return
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to tone generator below.
+        }
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 260)
+            mainHandler.postDelayed({ tone.release() }, 400)
+        } catch (_: Exception) {
+            // Ignore if audio hardware is unavailable.
+        }
+    }
+
     private fun preferences() = getSharedPreferences(SMS_PREFERENCES, MODE_PRIVATE)
 
     private fun readPendingMessages(): List<Map<String, Any?>> = synchronized(SmsReceiver.pendingLock) {
@@ -384,6 +509,9 @@ class MainActivity : FlutterActivity() {
         const val PROVIDER_DIRECTIONS_KEY = "provider_directions"
         const val FOCUS_MODE_ENABLED_KEY = "focus_mode_enabled"
         const val SLIDESHOW_PAUSED_KEY = "slideshow_paused"
+        const val PAYMENT_SOUND_ENABLED_KEY = "payment_sound_enabled"
+        const val APP_LANGUAGE_KEY = "app_language"
+        private val SUPPORTED_LANGUAGES = setOf("en", "am")
         private val SUPPORTED_DIRECTIONS = setOf("incoming", "outgoing")
         private val DEFAULT_DIRECTIONS = setOf("incoming")
 

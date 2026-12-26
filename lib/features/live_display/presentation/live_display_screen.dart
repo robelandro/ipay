@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/models/incoming_sms.dart';
 import '../../../core/platform/sms_bridge.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../history/presentation/sms_analysis_screen.dart';
 import '../../sessions/presentation/session_history_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
+import '../../transactions/data/transaction_repository.dart';
 import '../../transactions/domain/parsed_transaction.dart';
 
 const _primaryBlue = AppColors.primaryBlue;
@@ -35,6 +37,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
   bool _hasSession = false;
   bool _slideshowPaused = false;
   bool _focusMode = false;
+  bool _paymentSoundEnabled = false;
   bool _batteryOptimizationIgnored = false;
   bool _batteryBannerDismissed = false;
   bool _busy = false;
@@ -53,9 +56,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
           _processSms,
           onError: (_) {
             if (mounted) {
-              _showMessage(
-                'SMS listener disconnected. Reopen iPay Live to reconnect.',
-              );
+              _showMessage(context.l10n.smsListenerDisconnected);
             }
           },
         );
@@ -86,6 +87,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
         bridge.isFocusModeEnabled(),
         bridge.isSlideshowPaused(),
         bridge.isBatteryOptimizationIgnored(),
+        bridge.isPaymentSoundEnabled(),
       ]);
       final repository = ref.read(transactionRepositoryProvider);
       var sessionId = await repository.activeSessionId();
@@ -102,6 +104,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
         _focusMode = results[2];
         _slideshowPaused = results[3];
         _batteryOptimizationIgnored = results[4];
+        _paymentSoundEnabled = results[5];
         if (!results[4]) _batteryBannerDismissed = false;
         _pausedSnapshot = null;
       });
@@ -109,7 +112,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
       await bridge.setDisplayAwake(listening);
       if (listening) await _importPendingMessages();
     } on PlatformException {
-      if (mounted) _showMessage('Could not read live display status.');
+      if (mounted) _showMessage(context.l10n.couldNotReadStatus);
     }
   }
 
@@ -129,7 +132,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
     var permitted = await bridge.hasReceivePermission();
     if (!permitted) permitted = await bridge.requestReceivePermission();
     if (!permitted && mounted) {
-      _showMessage('Allow SMS access to start the live transaction display.');
+      _showMessage(context.l10n.allowSmsAccess);
     }
     return permitted;
   }
@@ -155,7 +158,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
       _scheduleBatteryBannerAutoHide();
       await _importPendingMessages();
     } on PlatformException {
-      if (mounted) _showMessage('Android could not start SMS listening.');
+      if (mounted) _showMessage(context.l10n.couldNotStartListening);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -187,7 +190,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
       _slideshowTimer?.cancel();
       await _importPendingMessages();
     } on PlatformException {
-      if (mounted) _showMessage('Could not start a new session.');
+      if (mounted) _showMessage(context.l10n.couldNotStartSession);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -208,7 +211,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
     try {
       await ref.read(smsBridgeProvider).setSlideshowPaused(pause);
     } on PlatformException {
-      if (mounted) _showMessage('Could not save the animation setting.');
+      if (mounted) _showMessage(context.l10n.couldNotSavePauseSetting);
     }
   }
 
@@ -218,8 +221,34 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
     try {
       await ref.read(smsBridgeProvider).setFocusModeEnabled(enabled);
     } on PlatformException {
-      if (mounted) _showMessage('Could not save focus mode.');
+      if (mounted) _showMessage(context.l10n.couldNotSaveFocusMode);
     }
+  }
+
+  Future<void> _togglePaymentSound() async {
+    final enabled = !_paymentSoundEnabled;
+    setState(() => _paymentSoundEnabled = enabled);
+    try {
+      await ref.read(smsBridgeProvider).setPaymentSoundEnabled(enabled);
+      if (enabled && mounted) {
+        final l10n = context.l10n;
+        await ref
+            .read(smsBridgeProvider)
+            .speakPayment(
+              l10n.voiceEnabledAnnouncement,
+              languageCode: l10n.locale.languageCode,
+            );
+      }
+    } on PlatformException {
+      if (mounted) _showMessage(context.l10n.couldNotSaveSoundSetting);
+    }
+  }
+
+  Future<void> _toggleLanguage() {
+    final current = ref.read(appLocaleProvider).languageCode;
+    return ref
+        .read(appLocaleProvider.notifier)
+        .setLocale(current == 'am' ? 'en' : 'am');
   }
 
   Future<void> _requestBatteryExemption() async {
@@ -227,9 +256,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
       await ref.read(smsBridgeProvider).requestBatteryOptimizationExemption();
     } on PlatformException {
       if (mounted) {
-        _showMessage(
-          'Open Android battery settings and allow background activity.',
-        );
+        _showMessage(context.l10n.openBatterySettings);
       }
     }
   }
@@ -252,7 +279,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
       final enabledDirections = providerDirections.values
           .expand((dirs) => dirs)
           .toSet();
-      await ref
+      final outcome = await ref
           .read(transactionRepositoryProvider)
           .ingestLive(
             sms,
@@ -261,6 +288,22 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
             providerDirections: providerDirections,
           );
       await bridge.acknowledgeMessages([sms.key]);
+      final tx = outcome.transaction;
+      if (outcome.disposition == IngestDisposition.inserted &&
+          tx != null &&
+          _paymentSoundEnabled &&
+          mounted) {
+        final l10n = context.l10n;
+        final announcement = l10n.paymentAnnouncement(
+          incoming: tx.direction == TransactionDirection.incoming,
+          amountMinor: tx.amountMinor,
+          provider: tx.provider,
+        );
+        await bridge.speakPayment(
+          announcement,
+          languageCode: l10n.locale.languageCode,
+        );
+      }
     } on Object {
       // Leave this item in the native queue and retry when the app resumes.
     }
@@ -313,6 +356,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final transactionsValue = ref.watch(transactionsProvider);
     final now = DateTime.now();
     final dayStart = DateTime(
@@ -353,10 +397,13 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                         listening: _listening,
                         hasPermission: _hasPermission,
                         focusMode: _focusMode,
+                        soundEnabled: _paymentSoundEnabled,
                         onAnalysis: _openAnalysis,
                         onSessions: _openSessions,
                         onSettings: _openSettings,
                         onToggleFocus: _toggleFocusMode,
+                        onToggleSound: _togglePaymentSound,
+                        onToggleLanguage: _toggleLanguage,
                       ),
                       if (_listening &&
                           (!_batteryOptimizationIgnored ||
@@ -371,7 +418,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                       if (!_focusMode) ...[
                         SizedBox(height: compact ? 10 : 22),
                         Text(
-                          'Live transactions',
+                          l10n.liveTransactions,
                           style: compact
                               ? Theme.of(
                                   context,
@@ -381,23 +428,26 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                         if (!compact) ...[
                           const SizedBox(height: 6),
                           Text(
-                            '${_weekday(now.weekday)}, ${now.day} ${_month(now.month)}',
+                            '${l10n.weekday(now.weekday)}, ${now.day} ${l10n.month(now.month)}',
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                         ],
                         SizedBox(height: compact ? 10 : 18),
                         dailySummaryValue.when(
                           loading: () => _SummaryPanel(
+                            title: l10n.receivedToday,
                             totalMinor: 0,
                             count: 0,
                             compact: compact,
                           ),
                           error: (error, stackTrace) => _SummaryPanel(
+                            title: l10n.receivedToday,
                             totalMinor: 0,
                             count: 0,
                             compact: compact,
                           ),
                           data: (summary) => _SummaryPanel(
+                            title: l10n.receivedToday,
                             totalMinor: summary.totalMinor,
                             count: summary.count,
                             compact: compact,
@@ -408,7 +458,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                           children: [
                             Expanded(
                               child: Text(
-                                'Recent activity',
+                                l10n.recentActivity,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: compact
@@ -420,10 +470,10 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                             Flexible(
                               child: Text(
                                 _slideshowPaused
-                                    ? 'Paused · still recording'
+                                    ? l10n.pausedStillRecording
                                     : (_listening
-                                          ? 'Rotates every 6 sec'
-                                          : 'Newest first'),
+                                          ? l10n.rotatesEvery6Sec
+                                          : l10n.newestFirst),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.end,
@@ -437,13 +487,13 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                         SizedBox(height: compact ? 8 : 14),
                         transactionsValue.when(
                           loading: () => _SummaryPanel(
-                            title: 'Session received',
+                            title: l10n.sessionReceived,
                             totalMinor: 0,
                             count: 0,
                             compact: true,
                           ),
                           error: (error, stackTrace) => _SummaryPanel(
-                            title: 'Session received',
+                            title: l10n.sessionReceived,
                             totalMinor: 0,
                             count: 0,
                             compact: true,
@@ -458,7 +508,7 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                               (sum, tx) => sum + tx.amountMinor,
                             );
                             return _SummaryPanel(
-                              title: 'Session received',
+                              title: l10n.sessionReceived,
                               totalMinor: total,
                               count: incoming.length,
                               compact: true,
@@ -517,7 +567,9 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                                           : Icons.pause_rounded,
                                     ),
                                     label: Text(
-                                      _slideshowPaused ? 'Resume' : 'Pause',
+                                      _slideshowPaused
+                                          ? l10n.resume
+                                          : l10n.pause,
                                     ),
                                   )
                                 : FilledButton.icon(
@@ -533,18 +585,17 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                                         : const Icon(Icons.play_arrow_rounded),
                                     label: Text(
                                       _busy
-                                          ? 'Starting…'
+                                          ? l10n.starting
                                           : (_hasSession
-                                                ? 'Resume live'
-                                                : 'Start live display'),
+                                                ? l10n.resumeLive
+                                                : l10n.startLiveDisplay),
                                     ),
                                   ),
                           ),
                           if (_hasSession) ...[
                             const SizedBox(width: 8),
                             Tooltip(
-                              message:
-                                  'Starts a fresh live feed and keeps history',
+                              message: l10n.newSessionTooltip,
                               child: OutlinedButton.icon(
                                 onPressed: _busy ? null : _startNewSession,
                                 style: OutlinedButton.styleFrom(
@@ -556,18 +607,20 @@ class _LiveDisplayScreenState extends ConsumerState<LiveDisplayScreen>
                                   Icons.restart_alt_rounded,
                                   size: 18,
                                 ),
-                                label: Text(compact ? 'New' : 'New session'),
+                                label: Text(
+                                  compact ? l10n.newShort : l10n.newSession,
+                                ),
                               ),
                             ),
                           ],
                         ],
                       ),
                       SizedBox(height: compact ? 5 : 9),
-                      const Center(
+                      Center(
                         child: Text(
-                          'SMS notice only. Verify important payments with your bank.',
+                          l10n.disclaimer,
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: _muted,
                             fontSize: 12,
                             height: 1.3,
@@ -591,19 +644,25 @@ class _TopBar extends StatelessWidget {
     required this.listening,
     required this.hasPermission,
     required this.focusMode,
+    required this.soundEnabled,
     required this.onAnalysis,
     required this.onSessions,
     required this.onSettings,
     required this.onToggleFocus,
+    required this.onToggleSound,
+    required this.onToggleLanguage,
   });
 
   final bool listening;
   final bool hasPermission;
   final bool focusMode;
+  final bool soundEnabled;
   final VoidCallback onAnalysis;
   final VoidCallback onSessions;
   final VoidCallback onSettings;
   final VoidCallback onToggleFocus;
+  final VoidCallback onToggleSound;
+  final VoidCallback onToggleLanguage;
 
   Widget _brand(BuildContext context) {
     return Row(
@@ -630,7 +689,7 @@ class _TopBar extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: Text(
-            'iPay  /  LIVE',
+            context.l10n.brandTag,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(
@@ -642,7 +701,8 @@ class _TopBar extends StatelessWidget {
     );
   }
 
-  Widget _actions() {
+  Widget _actions(BuildContext context) {
+    final l10n = context.l10n;
     Widget action({
       required String tooltip,
       required VoidCallback onPressed,
@@ -662,7 +722,21 @@ class _TopBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         action(
-          tooltip: focusMode ? 'Exit focus mode' : 'Enter focus mode',
+          tooltip: l10n.switchLanguageTooltip,
+          onPressed: onToggleLanguage,
+          icon: Icons.language_rounded,
+        ),
+        action(
+          tooltip: soundEnabled
+              ? l10n.mutePaymentSound
+              : l10n.enablePaymentSound,
+          onPressed: onToggleSound,
+          icon: soundEnabled
+              ? Icons.volume_up_rounded
+              : Icons.volume_off_rounded,
+        ),
+        action(
+          tooltip: focusMode ? l10n.exitFocusMode : l10n.enterFocusMode,
           onPressed: onToggleFocus,
           icon: focusMode
               ? Icons.center_focus_strong_rounded
@@ -670,17 +744,17 @@ class _TopBar extends StatelessWidget {
         ),
         if (!focusMode) ...[
           action(
-            tooltip: 'Analyze SMS history',
+            tooltip: l10n.analyzeSmsHistory,
             onPressed: onAnalysis,
             icon: Icons.manage_search_rounded,
           ),
           action(
-            tooltip: 'Saved live sessions',
+            tooltip: l10n.savedLiveSessions,
             onPressed: onSessions,
             icon: Icons.history_rounded,
           ),
           action(
-            tooltip: 'Settings',
+            tooltip: l10n.settings,
             onPressed: onSettings,
             icon: Icons.tune_rounded,
           ),
@@ -689,10 +763,11 @@ class _TopBar extends StatelessWidget {
     );
   }
 
-  Widget _statusBadge() {
+  Widget _statusBadge(BuildContext context) {
+    final l10n = context.l10n;
     final status = listening
-        ? 'Listening'
-        : (hasPermission ? 'Paused' : 'Setup');
+        ? l10n.listening
+        : (hasPermission ? l10n.paused : l10n.setup);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       decoration: BoxDecoration(
@@ -732,10 +807,10 @@ class _TopBar extends StatelessWidget {
                 children: [
                   Flexible(child: _brand(context)),
                   const SizedBox(width: 8),
-                  _statusBadge(),
+                  _statusBadge(context),
                 ],
               ),
-              Align(alignment: Alignment.centerRight, child: _actions()),
+              Align(alignment: Alignment.centerRight, child: _actions(context)),
             ],
           );
         }
@@ -743,8 +818,8 @@ class _TopBar extends StatelessWidget {
           children: [
             _brand(context),
             const Spacer(),
-            _actions(),
-            _statusBadge(),
+            _actions(context),
+            _statusBadge(context),
           ],
         );
       },
@@ -795,8 +870,8 @@ class _BatteryStatusBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   unrestricted
-                      ? 'Background battery restrictions are disabled.'
-                      : 'Battery optimization may delay background SMS. Allow unrestricted use; on Huawei, also enable Auto-launch and Run in background.',
+                      ? context.l10n.batteryUnrestricted
+                      : context.l10n.batteryRestricted,
                   style: TextStyle(
                     color: AppColors.ink,
                     fontSize: compact ? 12 : 13,
@@ -813,7 +888,7 @@ class _BatteryStatusBanner extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: onOpenSettings,
                 icon: const Icon(Icons.settings_outlined, size: 17),
-                label: const Text('Allow background activity'),
+                label: Text(context.l10n.allowBackgroundActivity),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.primaryBlue,
                   visualDensity: VisualDensity.compact,
@@ -832,7 +907,7 @@ class _SummaryPanel extends StatelessWidget {
   const _SummaryPanel({
     required this.totalMinor,
     required this.count,
-    this.title = 'Received today',
+    required this.title,
     this.compact = false,
   });
 
@@ -865,7 +940,7 @@ class _SummaryPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'ETB ${_formatMoney(totalMinor)}',
+                  '${context.l10n.etb} ${_formatMoney(totalMinor)}',
                   style: Theme.of(
                     context,
                   ).textTheme.titleLarge?.copyWith(fontSize: compact ? 20 : 24),
@@ -879,7 +954,7 @@ class _SummaryPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Payments',
+                context.l10n.payments,
                 style: TextStyle(color: _muted, fontSize: compact ? 12 : 14),
               ),
               const SizedBox(height: 4),
@@ -915,13 +990,13 @@ class _EmptyActivity extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            'Ready for the next payment',
+            context.l10n.readyForNextPayment,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
           Text(
-            'Start the live display to show recognized transfer SMS messages.',
+            context.l10n.emptyLiveSubtitle,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
@@ -973,7 +1048,9 @@ class _TransactionSlide extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  incoming ? 'PAYMENT RECEIVED' : 'TRANSFER SENT',
+                  incoming
+                      ? context.l10n.paymentReceived
+                      : context.l10n.transferSent,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -996,7 +1073,7 @@ class _TransactionSlide extends StatelessWidget {
           ),
           const Spacer(),
           Text(
-            '${incoming ? '+' : '−'} ETB ${_formatMoney(transaction.amountMinor)}',
+            '${incoming ? '+' : '−'} ${context.l10n.etb} ${_formatMoney(transaction.amountMinor)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -1019,7 +1096,7 @@ class _TransactionSlide extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '${_weekday(date.weekday)}, ${date.day} ${_month(date.month)}  ·  ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
+            '${context.l10n.weekday(date.weekday)}, ${date.day} ${context.l10n.month(date.month)}  ·  ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
             style: TextStyle(
               color: incoming ? AppColors.paleBlue : _muted,
               fontSize: compact ? 12 : 14,
@@ -1035,7 +1112,9 @@ class _TransactionSlide extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'SMS notice · ${incoming ? 'Incoming' : 'Outgoing'}',
+              incoming
+                  ? context.l10n.smsNoticeIncoming
+                  : context.l10n.smsNoticeOutgoing,
               style: TextStyle(
                 color: incoming ? AppColors.paleBlue : _muted,
                 fontSize: 13,
@@ -1061,10 +1140,7 @@ class _StorageError extends StatelessWidget {
         border: Border.all(color: AppColors.divider),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: const Text(
-        'Local transaction storage could not be opened. Please close and reopen iPay.',
-        textAlign: TextAlign.center,
-      ),
+      child: Text(context.l10n.storageError, textAlign: TextAlign.center),
     );
   }
 }
@@ -1076,28 +1152,3 @@ String _formatMoney(int amountMinor) {
   );
   return '$whole.${(amountMinor % 100).toString().padLeft(2, '0')}';
 }
-
-String _weekday(int weekday) => const [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-][weekday - 1];
-
-String _month(int month) => const [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-][month - 1];

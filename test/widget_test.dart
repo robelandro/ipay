@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ipay/app/app.dart';
 import 'package:ipay/app/providers.dart';
 import 'package:ipay/core/database/app_database.dart';
+import 'package:ipay/core/l10n/app_localizations.dart';
 import 'package:ipay/core/models/inbox_scan_result.dart';
 import 'package:ipay/core/models/incoming_sms.dart';
 import 'package:ipay/core/platform/sms_bridge.dart';
@@ -119,6 +121,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('settings supports payment sound toggle and Amharic language', (
+    tester,
+  ) async {
+    final bridge = _FakeSmsBridge();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [smsBridgeProvider.overrideWithValue(bridge)],
+        child: Consumer(
+          builder: (context, ref, _) => MaterialApp(
+            locale: ref.watch(appLocaleProvider),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const SettingsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Payment voice alert is disabled by default and reveals "Test voice" when enabled.
+    expect(find.text('Read payment aloud'), findsOneWidget);
+    expect(find.text('Test voice'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('payment_sound_switch')));
+    await tester.pumpAndSettle();
+    expect(bridge.paymentSound, isTrue);
+    expect(find.text('Test voice'), findsOneWidget);
+
+    // Switching to Amharic immediately translates the UI.
+    await tester.tap(find.text('አማርኛ'));
+    await tester.pumpAndSettle();
+    expect(find.text('ቅንብሮች'), findsOneWidget);
+    expect(find.text('የክፍያ ድምፅ ማንበብ'), findsOneWidget);
+    expect(bridge.language, 'am');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('focus mode shows session received amount and payment count', (
     tester,
@@ -276,6 +319,8 @@ class _FakeSmsBridge extends SmsBridge {
   final bool focusMode;
   final bool hasReceive;
   final bool listening;
+  bool paymentSound = false;
+  String language = 'en';
 
   @override
   Stream<IncomingSms> get incomingMessages => const Stream.empty();
@@ -341,6 +386,28 @@ class _FakeSmsBridge extends SmsBridge {
 
   @override
   Future<void> setSlideshowPaused(bool paused) async {}
+
+  @override
+  Future<bool> isPaymentSoundEnabled() async => paymentSound;
+
+  @override
+  Future<void> setPaymentSoundEnabled(bool enabled) async {
+    paymentSound = enabled;
+  }
+
+  @override
+  Future<void> playPaymentSound() async {}
+
+  @override
+  Future<void> speakPayment(String text, {String languageCode = 'en'}) async {}
+
+  @override
+  Future<String> getAppLanguage() async => language;
+
+  @override
+  Future<void> setAppLanguage(String languageCode) async {
+    language = languageCode;
+  }
 
   @override
   Future<bool> isBatteryOptimizationIgnored() async => true;

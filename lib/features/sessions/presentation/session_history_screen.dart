@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../features/transactions/domain/parsed_transaction.dart';
 
@@ -38,13 +39,14 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sessions'),
+        title: Text(l10n.sessions),
         actions: [
           IconButton(
             onPressed: _reload,
-            tooltip: 'Refresh sessions',
+            tooltip: l10n.refreshSessions,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -58,16 +60,11 @@ class _SessionHistoryScreenState extends ConsumerState<SessionHistoryScreen> {
             );
           }
           if (snapshot.hasError) {
-            return const _CenteredNotice(
-              message: 'Session history could not be loaded.',
-            );
+            return _CenteredNotice(message: l10n.couldNotLoadSessions);
           }
           final sessions = snapshot.data ?? const <LiveSessionRecord>[];
           if (sessions.isEmpty) {
-            return const _CenteredNotice(
-              message:
-                  'No sessions yet. Start the live display to create the first session.',
-            );
+            return _CenteredNotice(message: l10n.noSessionsYet);
           }
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
@@ -110,14 +107,15 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Session ID copied')));
+    ).showSnackBar(SnackBar(content: Text(context.l10n.sessionIdCopied)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final session = widget.session;
     return Scaffold(
-      appBar: AppBar(title: const Text('Session detail')),
+      appBar: AppBar(title: Text(l10n.sessionDetail)),
       body: FutureBuilder<List<StoredTransaction>>(
         future: _transactions,
         builder: (context, snapshot) {
@@ -127,9 +125,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
             );
           }
           if (snapshot.hasError) {
-            return const _CenteredNotice(
-              message: 'This session could not be opened.',
-            );
+            return _CenteredNotice(message: l10n.couldNotOpenSession);
           }
           final transactions = snapshot.data ?? const <StoredTransaction>[];
           return ListView(
@@ -150,20 +146,20 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                         Expanded(
                           child: Text(
                             session.endedAtMillis == null
-                                ? 'Current session'
-                                : 'Saved session',
+                                ? l10n.currentSession
+                                : l10n.savedSession,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
                         IconButton(
                           onPressed: _copySessionId,
-                          tooltip: 'Copy full session ID',
+                          tooltip: l10n.copySessionId,
                           icon: const Icon(Icons.copy_rounded),
                         ),
                       ],
                     ),
                     SelectableText(
-                      'Session ID  ${session.id}',
+                      '${l10n.sessionIdLabel}  ${session.id}',
                       style: const TextStyle(
                         color: AppColors.mutedInk,
                         fontSize: 13,
@@ -171,7 +167,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                     ),
                     const SizedBox(height: 7),
                     Text(
-                      '${_formatDateTime(session.startedAtMillis)}  →  ${session.endedAtMillis == null ? 'In progress' : _formatDateTime(session.endedAtMillis!)}',
+                      '${_formatDateTime(l10n, session.startedAtMillis)}  →  ${session.endedAtMillis == null ? l10n.inProgress : _formatDateTime(l10n, session.endedAtMillis!)}',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 11),
@@ -179,12 +175,14 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                       spacing: 16,
                       runSpacing: 8,
                       children: [
-                        Text('Transactions  ${session.transactionCount}'),
                         Text(
-                          'Received  ETB ${_formatMoney(session.incomingTotalMinor)}',
+                          '${l10n.transactionsLabel}  ${session.transactionCount}',
                         ),
                         Text(
-                          'Sent  ETB ${_formatMoney(session.outgoingTotalMinor)}',
+                          '${l10n.receivedLabel}  ${l10n.etb} ${_formatMoney(session.incomingTotalMinor)}',
+                        ),
+                        Text(
+                          '${l10n.sentLabel}  ${l10n.etb} ${_formatMoney(session.outgoingTotalMinor)}',
                         ),
                       ],
                     ),
@@ -193,15 +191,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Transactions in this session',
+                l10n.transactionsInSession,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 9),
               if (transactions.isEmpty)
-                const _CenteredNotice(
-                  message:
-                      'No recognized transactions were saved in this session.',
-                )
+                _CenteredNotice(message: l10n.noTransactionsInSession)
               else
                 for (final transaction in transactions)
                   _TransactionTile(transaction: transaction),
@@ -221,6 +216,7 @@ class _SessionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final active = session.endedAtMillis == null;
     return Material(
       color: AppColors.surface,
@@ -241,7 +237,7 @@ class _SessionTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      _formatDate(session.startedAtMillis),
+                      _formatDate(l10n, session.startedAtMillis),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -255,7 +251,7 @@ class _SessionTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      active ? 'In progress' : 'Complete',
+                      active ? l10n.inProgress : l10n.complete,
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -266,7 +262,7 @@ class _SessionTile extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${_formatTime(session.startedAtMillis)}  →  ${session.endedAtMillis == null ? 'now' : _formatTime(session.endedAtMillis!)}  ·  ${session.transactionCount} transactions',
+                '${_formatTime(session.startedAtMillis)}  →  ${session.endedAtMillis == null ? l10n.now : _formatTime(session.endedAtMillis!)}  ·  ${session.transactionCount} ${l10n.transactionsLabel}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 6),
@@ -320,7 +316,7 @@ class _TransactionTile extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  _formatDateTime(transaction.receivedAtMillis),
+                  _formatDateTime(context.l10n, transaction.receivedAtMillis),
                   style: const TextStyle(
                     color: AppColors.mutedInk,
                     fontSize: 12,
@@ -331,7 +327,7 @@ class _TransactionTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '${incoming ? '+' : '−'} ETB ${_formatMoney(transaction.amountMinor)}',
+            '${incoming ? '+' : '−'} ${context.l10n.etb} ${_formatMoney(transaction.amountMinor)}',
             style: TextStyle(
               color: incoming ? AppColors.primaryBlue : AppColors.secondaryRed,
               fontWeight: FontWeight.w700,
@@ -363,33 +359,18 @@ class _CenteredNotice extends StatelessWidget {
   }
 }
 
-String _formatDateTime(int millis) =>
-    '${_formatDate(millis)} ${_formatTime(millis)}';
+String _formatDateTime(AppLocalizations l10n, int millis) =>
+    '${_formatDate(l10n, millis)} ${_formatTime(millis)}';
 
-String _formatDate(int millis) {
+String _formatDate(AppLocalizations l10n, int millis) {
   final date = DateTime.fromMillisecondsSinceEpoch(millis);
-  return '${date.day.toString().padLeft(2, '0')} ${_month(date.month)} ${date.year}';
+  return '${date.day.toString().padLeft(2, '0')} ${l10n.month(date.month)} ${date.year}';
 }
 
 String _formatTime(int millis) {
   final date = DateTime.fromMillisecondsSinceEpoch(millis);
   return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 }
-
-String _month(int month) => const [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-][month - 1];
 
 String _formatMoney(int amountMinor) {
   final whole = (amountMinor ~/ 100).toString().replaceAllMapped(

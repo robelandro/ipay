@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/sms/supported_provider.dart';
 import '../../../core/theme/app_colors.dart';
 
@@ -19,6 +20,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Map<String, Set<String>> _providerDirections = <String, Set<String>>{};
   bool _focusMode = false;
+  bool _paymentSoundEnabled = false;
   bool _loading = true;
   bool _saving = false;
 
@@ -33,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final bridge = ref.read(smsBridgeProvider);
       final providerDirections = await bridge.getProviderDirections();
       final focusMode = await bridge.isFocusModeEnabled();
+      final paymentSound = await bridge.isPaymentSoundEnabled();
       if (!mounted) return;
       setState(() {
         _providerDirections = {
@@ -40,12 +43,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             provider.id: {...(providerDirections[provider.id] ?? const {})},
         };
         _focusMode = focusMode;
+        _paymentSoundEnabled = paymentSound;
         _loading = false;
       });
     } on Object {
       if (!mounted) return;
       setState(() => _loading = false);
-      _showMessage('Could not load SMS settings.');
+      _showMessage(context.l10n.couldNotLoadSettings);
     }
   }
 
@@ -61,7 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ref.invalidate(enabledDirectionsProvider);
     } on Object {
       if (mounted) {
-        _showMessage('Could not save provider settings.');
+        _showMessage(context.l10n.couldNotSaveProviderSettings);
         await _loadSettings();
       }
     } finally {
@@ -115,12 +119,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(smsBridgeProvider).setFocusModeEnabled(enabled);
     } on Object {
       if (mounted) {
-        _showMessage('Could not save focus mode.');
+        _showMessage(context.l10n.couldNotSaveFocusMode);
         await _loadSettings();
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _setPaymentSound(bool enabled) async {
+    setState(() {
+      _saving = true;
+      _paymentSoundEnabled = enabled;
+    });
+    try {
+      await ref.read(smsBridgeProvider).setPaymentSoundEnabled(enabled);
+    } on Object {
+      if (mounted) {
+        _showMessage(context.l10n.couldNotSaveSoundSetting);
+        await _loadSettings();
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _testSound() async {
+    try {
+      final l10n = context.l10n;
+      await ref
+          .read(smsBridgeProvider)
+          .speakPayment(
+            l10n.samplePaymentAnnouncement,
+            languageCode: l10n.locale.languageCode,
+          );
+    } on Object {
+      if (mounted) _showMessage(context.l10n.couldNotPlaySound);
+    }
+  }
+
+  Future<void> _setLanguage(String languageCode) {
+    return ref.read(appLocaleProvider.notifier).setLocale(languageCode);
   }
 
   void _showMessage(String message) {
@@ -147,6 +186,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final currentLang = ref.watch(appLocaleProvider).languageCode;
     final incomingHeaderValue = _allIncomingEnabled
         ? true
         : (_someIncomingEnabled ? null : false);
@@ -155,14 +196,66 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         : (_someOutgoingEnabled ? null : false);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: _primaryBlue))
           : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
               children: [
+                // Language selector
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 18),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Material(
+                    color: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      side: const BorderSide(color: _line),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.language,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.languageSubtitle,
+                            style: const TextStyle(color: _muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: SegmentedButton<String>(
+                              segments: [
+                                ButtonSegment(
+                                  value: 'en',
+                                  label: Text(l10n.english),
+                                ),
+                                ButtonSegment(
+                                  value: 'am',
+                                  label: Text(l10n.amharic),
+                                ),
+                              ],
+                              selected: {currentLang},
+                              onSelectionChanged: (selection) =>
+                                  _setLanguage(selection.first),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                // Focus mode toggle
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: Material(
                     color: AppColors.surface,
                     shape: RoundedRectangleBorder(
@@ -174,23 +267,63 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       value: _focusMode,
                       onChanged: _saving ? null : _setFocusMode,
                       activeTrackColor: _primaryBlue,
-                      title: const Text(
-                        'Focus mode',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      title: Text(
+                        l10n.focusMode,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      subtitle: const Text(
-                        'Show the live transaction and session total with less detail.',
-                      ),
+                      subtitle: Text(l10n.focusModeSubtitle),
+                    ),
+                  ),
+                ),
+                // Payment sound toggle
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: Material(
+                    color: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      side: const BorderSide(color: _line),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        SwitchListTile(
+                          key: const ValueKey('payment_sound_switch'),
+                          value: _paymentSoundEnabled,
+                          onChanged: _saving ? null : _setPaymentSound,
+                          activeTrackColor: _primaryBlue,
+                          title: Text(
+                            l10n.paymentSound,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(l10n.paymentSoundSubtitle),
+                        ),
+                        if (_paymentSoundEnabled)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: _testSound,
+                                icon: const Icon(
+                                  Icons.volume_up_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(l10n.testSound),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
                 Text(
-                  'SMS providers',
+                  l10n.smsProviders,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Enable incoming and outgoing tracking per provider. Disabled cells are ignored by both live listening and inbox analysis.',
+                  l10n.smsProvidersSubtitle,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 12),
@@ -201,12 +334,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     OutlinedButton.icon(
                       onPressed: _saving ? null : () => _setAll(true),
                       icon: const Icon(Icons.done_all_rounded, size: 18),
-                      label: const Text('Enable all'),
+                      label: Text(l10n.enableAll),
                     ),
                     OutlinedButton.icon(
                       onPressed: _saving ? null : () => _setAll(false),
                       icon: const Icon(Icons.remove_done_rounded, size: 18),
-                      label: const Text('Disable all'),
+                      label: Text(l10n.disableAll),
                     ),
                   ],
                 ),
@@ -228,18 +361,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Provider',
-                                style: TextStyle(
+                                l10n.providerColumn,
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
                                 ),
                               ),
                             ),
                             _HeaderCheckColumn(
-                              label: 'In',
-                              tooltip: 'Toggle incoming for all providers',
+                              label: l10n.incomingShort,
+                              tooltip: l10n.toggleIncomingAll,
                               value: incomingHeaderValue,
                               activeColor: _primaryBlue,
                               onChanged: _saving
@@ -251,8 +384,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             const SizedBox(width: 4),
                             _HeaderCheckColumn(
-                              label: 'Out',
-                              tooltip: 'Toggle outgoing for all providers',
+                              label: l10n.outgoingShort,
+                              tooltip: l10n.toggleOutgoingAll,
                               value: outgoingHeaderValue,
                               activeColor: AppColors.secondaryRed,
                               onChanged: _saving
@@ -308,7 +441,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text(
-                    'Only verified message patterns from these senders are supported. SMS content is processed locally on this phone.',
+                    l10n.settingsPrivacyNote,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),

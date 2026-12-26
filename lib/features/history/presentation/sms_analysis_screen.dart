@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/l10n/app_localizations.dart';
 import '../../../core/models/inbox_scan_result.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../transactions/data/transaction_repository.dart';
@@ -39,7 +40,9 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
       initialDate: start ? _startDate : _endDate,
       firstDate: DateTime(2010),
       lastDate: _dateOnly(DateTime.now()),
-      helpText: start ? 'Choose start date' : 'Choose end date',
+      helpText: start
+          ? context.l10n.chooseStartDate
+          : context.l10n.chooseEndDate,
     );
     if (chosen == null || !mounted) return;
     setState(() {
@@ -55,7 +58,7 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
   Future<void> _analyzeInbox() async {
     if (_busy) return;
     if (_endDate.isBefore(_startDate)) {
-      _showMessage('End date must be the same as or later than start date.');
+      _showMessage(context.l10n.endDateBeforeStart);
       return;
     }
 
@@ -70,9 +73,7 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
       if (!permitted) permitted = await bridge.requestReadPermission();
       if (!permitted) {
         if (mounted) {
-          _showMessage(
-            'Read SMS permission is needed to analyze inbox history.',
-          );
+          _showMessage(context.l10n.readSmsPermissionNeeded);
         }
         return;
       }
@@ -87,9 +88,7 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
           .toSet();
       if (enabled.isEmpty) {
         if (mounted) {
-          _showMessage(
-            'Enable at least one provider direction in Settings first.',
-          );
+          _showMessage(context.l10n.enableProviderFirst);
         }
         return;
       }
@@ -115,12 +114,12 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
       if (mounted) {
         _showMessage(
           error.code == 'sms_query_denied'
-              ? 'Android denied access to the selected SMS.'
-              : 'Could not analyze the selected SMS range.',
+              ? context.l10n.smsAccessDenied
+              : context.l10n.couldNotAnalyze,
         );
       }
     } on Object {
-      if (mounted) _showMessage('Could not analyze the selected SMS range.');
+      if (mounted) _showMessage(context.l10n.couldNotAnalyze);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -189,25 +188,29 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final enabledIds = ref.watch(enabledProviderIdsProvider).value;
     final enabledDirections = ref.watch(enabledDirectionsProvider).value;
     final enabledCount = enabledIds?.length ?? 0;
     final directionNames = (enabledDirections ?? const <String>{'incoming'})
-        .map((direction) => direction == 'incoming' ? 'incoming' : 'outgoing')
-        .join(' and ');
+        .map(
+          (direction) =>
+              direction == 'incoming' ? l10n.incomingWord : l10n.outgoingWord,
+        )
+        .join(' ${l10n.andWord} ');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Analyze SMS inbox')),
+      appBar: AppBar(title: Text(l10n.analyzeSmsInbox)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           Text(
-            'Choose a date range',
+            l10n.chooseDateRange,
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 7),
           Text(
-            'Scan inbox messages from enabled providers and save recognized transfers to this phone’s local history.',
+            l10n.chooseDateRangeSubtitle,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
@@ -216,12 +219,12 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
             runSpacing: 10,
             children: [
               _DateButton(
-                label: 'From',
+                label: l10n.fromLabel,
                 value: _formatDate(_startDate),
                 onPressed: () => _chooseDate(start: true),
               ),
               _DateButton(
-                label: 'To',
+                label: l10n.toLabel,
                 value: _formatDate(_endDate),
                 onPressed: () => _chooseDate(start: false),
               ),
@@ -237,8 +240,8 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
             ),
             child: Text(
               enabledCount == 0
-                  ? 'No providers are enabled. Choose providers in Settings before scanning.'
-                  : '$enabledCount provider${enabledCount == 1 ? '' : 's'} enabled; tracking $directionNames transfers. The scan is limited to this date range and matching sender IDs. Message bodies are parsed on-device and are not saved as raw text.',
+                  ? l10n.noProvidersEnabledNote
+                  : l10n.analysisScopeNote(enabledCount, directionNames),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
@@ -256,7 +259,7 @@ class _SmsAnalysisScreenState extends ConsumerState<SmsAnalysisScreen> {
                       ),
                     )
                   : const Icon(Icons.manage_search_rounded),
-              label: Text(_busy ? 'Analyzing…' : 'Analyze and save locally'),
+              label: Text(_busy ? l10n.analyzing : l10n.analyzeAndSave),
             ),
           ),
           if (_result case final result?) ...[
@@ -297,23 +300,27 @@ class _ResultsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Analysis result', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          l10n.analysisResult,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 10),
         Wrap(
           spacing: 9,
           runSpacing: 9,
           children: [
-            _Metric(label: 'Scanned', value: '${result.scanned}'),
+            _Metric(label: l10n.scanned, value: '${result.scanned}'),
             _Metric(
-              label: 'Recognized',
+              label: l10n.recognized,
               value: '${result.transactions.length}',
             ),
-            _Metric(label: 'Newly saved', value: '${result.newlySaved}'),
-            _Metric(label: 'Already saved', value: '${result.alreadySaved}'),
-            _Metric(label: 'Not tracked', value: '${result.ignored}'),
+            _Metric(label: l10n.newlySaved, value: '${result.newlySaved}'),
+            _Metric(label: l10n.alreadySaved, value: '${result.alreadySaved}'),
+            _Metric(label: l10n.notTracked, value: '${result.ignored}'),
           ],
         ),
         const SizedBox(height: 10),
@@ -325,7 +332,7 @@ class _ResultsPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(9),
           ),
           child: Text(
-            'Incoming total  ·  ETB ${_formatMoney(result.receivedTotalMinor)}',
+            '${l10n.incomingTotal}  ·  ${l10n.etb} ${_formatMoney(result.receivedTotalMinor)}',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,
@@ -335,31 +342,28 @@ class _ResultsPanel extends StatelessWidget {
         ),
         if (result.truncated) ...[
           const SizedBox(height: 9),
-          const Text(
-            'The scan reached the 5,000-message safety limit. Narrow the date range to analyze the remaining messages.',
-            style: TextStyle(color: _muted, fontSize: 13),
+          Text(
+            l10n.scanTruncatedNotice,
+            style: const TextStyle(color: _muted, fontSize: 13),
           ),
         ],
         const SizedBox(height: 16),
         if (result.transactions.isEmpty)
-          const Text(
-            'No supported transfer messages were found in this date range.',
-            style: TextStyle(color: _muted),
-          )
+          Text(l10n.noSupportedTransfers, style: const TextStyle(color: _muted))
         else ...[
           Text(
-            'Recognized transfers',
+            l10n.recognizedTransfers,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           for (final transaction in result.transactions.take(60))
             _TransactionRow(transaction: transaction),
           if (result.transactions.length > 60)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Showing the first 60 recognized messages.',
-                style: TextStyle(color: _muted, fontSize: 13),
+                l10n.showingFirst60,
+                style: const TextStyle(color: _muted, fontSize: 13),
               ),
             ),
         ],
@@ -439,7 +443,7 @@ class _TransactionRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '${incoming ? '+' : '−'} ETB ${_formatMoney(transaction.amountMinor)}',
+            '${incoming ? '+' : '−'} ${context.l10n.etb} ${_formatMoney(transaction.amountMinor)}',
             style: TextStyle(
               color: incoming ? _primaryBlue : AppColors.secondaryRed,
               fontWeight: FontWeight.w700,
